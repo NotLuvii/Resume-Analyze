@@ -1,5 +1,12 @@
 # **Resume Analyzer**
 
+> **Redesign, October 2026** (branch `redesign-2026`): a new web front end. A labelled drop zone for
+> the resume, messages in the page instead of pop-ups, a busy state while it reads the file, the score
+> shown large with its explanation, the posting's skills as chips (in the resume, or missing) with their
+> usual names (AWS, REST, JavaScript), and interview questions grouped by skill. Light and dark modes and
+> keyboard and screen-reader fixes. The analysis and scoring in `backend/` are unchanged.
+
+
 ## **Overview**
 The Resume Analyzer is a Python-based application designed to analyze resumes against job descriptions. It provides insights such as matched skills, relevance scores, and potential interview questions. The application is built using `Tkinter` for the graphical user interface (GUI) and integrates advanced text processing for keyword extraction, graphical reports, and interview preparation.
 
