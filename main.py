@@ -7,8 +7,6 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from backend.parser import extract_text
 from backend.analyzer import *
-import spacy
-print(spacy.util.get_package_path("en_core_web_sm"))
 
 class ResumeAnalyzerApp:
     def __init__(self, root):

@@ -1,15 +1,8 @@
-import re
-import spacy
-from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
-import matplotlib.pyplot as plt
-import language_tool_python
-import spacy
-from pathlib import Path
-from collections import Counter
 import os
-from .parser import extract_text
-# Load spaCy's English model
+import re
+from collections import Counter
 
+from .parser import extract_text
 
 # Predefined skill categories
 TECHNICAL_KEYWORDS = [
@@ -21,7 +14,7 @@ TECHNICAL_KEYWORDS = [
 
     # Frameworks and Libraries
     "react", "angular", "vue", "svelte", "django", "flask", "fastapi", "spring", 
-    "laravel", "rails", "express", "nestjs", "nextjs", "nuxtjs", "asp.net", 
+    "laravel", "rails", "node.js", "express", "nestjs", "nextjs", "nuxtjs", "asp.net", 
     "flutter", "react native", "ionic", "electron", "bootstrap", "material-ui", 
     "tailwindcss", "three.js", "chart.js", "d3.js", "ant design", "qt", "tkinter",
 
@@ -125,46 +118,105 @@ SOFT_SKILLS_KEYWORDS = [
     "attention to detail", "accuracy", "thoroughness", "quality assurance"
 ]
 
-CUSTOM_STOPWORDS = set([
-    "a", "all", "its", "and", "of", "the", "for", "to", "an", "in", "with", "on", "at",
-    "job", "description", "role", "responsibilities", "requirements", "about",
-    "benefits", "skills", "employees", "company", "this", "as", "we"
-])
+# Skills whose names are also everyday words: only counted when written as a name ("Go", not "go").
+EVERYDAY = {
+    "go", "r", "rust", "swift", "less", "apex", "assembly", "julia", "rails", "express", "spring",
+    "electron", "ionic", "oracle", "puppet", "chef", "helm", "bamboo", "vagrant", "spark", "hive", "pig",
+    "caffe", "unity", "blender", "maya", "havok", "vulkan", "corda", "truffle", "storm", "druid",
+    "superset", "eclipse", "phaser", "react",
+}
+# Everyday words even with a capital, at the start of a sentence: these need to be in capitals or mid-sentence.
+ALL_CAPS = {"rest", "soap", "ble", "xp", "ros", "coap", "lean"}
 
-def remove_stopwords(text):
-    words = text.lower().split()
-    return [word for word in words if word not in ENGLISH_STOP_WORDS and word not in CUSTOM_STOPWORDS]
 
-def skill_words(text):
-    """Every word in the text that is a listed skill, repeats included."""
-    text = re.sub(r"[^\w\s]", "", text.lower())
-    return [word for word in remove_stopwords(text) if word in TECHNICAL_KEYWORDS or word in SOFT_SKILLS_KEYWORDS]
+def _pattern(skill):
+    """How a skill may be written: "next.js" or "nextjs", "problem-solving" or "problem solving"."""
+    words = re.split(r"[\s-]+", skill)
+    written = r"[\s-]+".join(re.sub(r"(?:\\\.)?js$", r"\\.?js", re.escape(w)) if len(w) > 2 else re.escape(w) for w in words)
+    if skill in ALL_CAPS:
+        written = f"(?-i:{written.upper()})"
+    elif skill in EVERYDAY:
+        written = f"(?-i:{re.escape(skill.capitalize())}|{re.escape(skill.upper())})" if len(skill) > 1 else f"(?-i:{skill.upper()})"
+    return written
+
+
+_SKILLS = sorted(dict.fromkeys(TECHNICAL_KEYWORDS + SOFT_SKILLS_KEYWORDS), key=len, reverse=True)
+_TECHNICAL = set(TECHNICAL_KEYWORDS)
+# The longest name wins ("AWS IoT" before "AWS"), and a name can't be part of a longer word.
+_FINDER = re.compile(
+    r"(?<![\w+#&])(?:" + "|".join(f"(?P<s{i}>{_pattern(s)})" for i, s in enumerate(_SKILLS)) + r")(?![\w+#&])",
+    re.IGNORECASE,
+)
+# "Go the extra mile", "Express ideas": a capital that only starts a sentence isn't a name.
+_STARTS_SENTENCE = re.compile(r"(?:^|[.!?:•\n])\s*$")
+_NAME_FOLLOWS = re.compile(r"\s*(?:[,/;.)\n(]|$|and\b|or\b)")
+
+
+def find_skills(text):
+    """Every listed skill in the text, in order, as (skill, start, end), repeats included."""
+    found = []
+    for m in _FINDER.finditer(text):
+        skill = _SKILLS[int(m.lastgroup[1:])]
+        if skill in EVERYDAY and _STARTS_SENTENCE.search(text, max(0, m.start() - 4), m.start()) and not _NAME_FOLLOWS.match(text, m.end()):
+            continue
+        found.append((skill, m.start(), m.end()))
+    return found
+
+
+def marked(text):
+    """The text in pieces, each skill in a piece of its own."""
+    pieces, at = [], 0
+    for skill, start, end in find_skills(text):
+        if start > at:
+            pieces.append({"text": text[at:start], "skill": None})
+        pieces.append({"text": text[start:end], "skill": skill})
+        at = end
+    if at < len(text):
+        pieces.append({"text": text[at:], "skill": None})
+    return pieces
+
+
+def evidence_for(skill, text, room=58):
+    """The line that first names a skill, cut around it if it's long."""
+    where = next(((start, end) for s, start, end in find_skills(text) if s == skill), None)
+    if where is None:
+        return None
+    start, end = where
+    line_start = text.rfind("\n", 0, start) + 1
+    line_end = text.find("\n", end)
+    line_end = len(text) if line_end == -1 else line_end
+    if line_end - line_start <= room + 20:
+        return text[line_start:line_end].strip()
+    around = (room - (end - start)) // 2
+    a, b = max(line_start, start - around), min(line_end, end + around)
+    if a > line_start:
+        a = text.rfind(" ", line_start, a) + 1 or a
+    if b < line_end and text.find(" ", b, line_end) != -1:
+        b = text.find(" ", b, line_end)
+    return ("…" if a > line_start else "") + text[a:b].strip() + ("…" if b < line_end else "")
+
 
 def extract_keywords_pipeline(text):
-    text = re.sub(r"[^\w\s]", "", text.lower())
-    filtered_words = remove_stopwords(text)
-
-    technical_skills = [word for word in filtered_words if word in TECHNICAL_KEYWORDS]
-    soft_skills = [word for word in filtered_words if word in SOFT_SKILLS_KEYWORDS]
-
+    skills = {skill for skill, _, _ in find_skills(text)}
     return {
-        "technical_skills": sorted(set(technical_skills)),
-        "soft_skills": sorted(set(soft_skills)),
-        "weights": calculate_keyword_weights(text)
+        "technical_skills": sorted(skills & _TECHNICAL),
+        "soft_skills": sorted(skills - _TECHNICAL),
+        "weights": calculate_keyword_weights(text),
+        "times": Counter(skill for skill, _, _ in find_skills(text)),
+        "text": text,
     }
+
 
 def calculate_keyword_weights(job_description):
     """
     How much each skill in a job description counts towards the relevance score: its share of
     all the skill mentions in the posting, so a skill named three times weighs three times as
-    much as one named once. The weights add up to 1. Words are counted whole, so "good" doesn't
-    count towards "go".
+    much as one named once. The weights add up to 1.
     """
-    counts = Counter(skill_words(job_description))
+    counts = Counter(skill for skill, _, _ in find_skills(job_description))
     total = sum(counts.values())
-    if total == 0:
-        return {}
     return {skill: count / total for skill, count in counts.items()}
+
 
 def analyze_resume(resume_text, job_keywords):
     extracted_keywords = extract_keywords_pipeline(resume_text)
@@ -177,11 +229,21 @@ def analyze_resume(resume_text, job_keywords):
     # Relevance: the weighted share of the posting's skills that the resume also mentions, 0-100.
     weights = job_keywords.get("weights", {})
     score = 100 * sum(weights.get(skill, 0) for skill in technical_matched | soft_matched)
+    # Each skill the posting names, most weight first, with the line of the resume that shows it.
+    skills = [{
+        "skill": skill,
+        "kind": "technical" if skill in _TECHNICAL else "soft",
+        "times": job_keywords["times"][skill],
+        "weight": 100 * weight,
+        "evidence": evidence_for(skill, resume_text),
+    } for skill, weight in sorted(weights.items(), key=lambda item: -item[1])]
     return {
         "matched_technical": list(technical_matched),
         "matched_soft": list(soft_matched),
         "gap_analysis": gap,
-        "relevance_score": round(score, 1)
+        "relevance_score": round(score, 1),
+        "skills": skills,
+        "posting": marked(job_keywords["text"]),
     }
 
 def analyze_resume_file(file_path, job_keywords):

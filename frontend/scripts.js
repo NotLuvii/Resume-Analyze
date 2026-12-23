@@ -11,6 +11,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const results = document.getElementById("results");
     const empty = document.getElementById("empty");
     const busy = document.getElementById("busy");
+    const mirror = document.getElementById("mirror");
     const analysis = document.getElementById("analysis-container");
     const questionsSection = document.getElementById("questions-section");
     const questionsBox = document.getElementById("questions");
@@ -18,7 +19,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // How skills are written, for display only. Matching is unchanged and happens on the server.
     const DISPLAY = {
-        "python": "Python", "java": "Java", "c#": "C#", "c++": "C++", "javascript": "JavaScript",
+        "python": "Python", "node.js": "Node.js", "power bi": "Power BI", "json": "JSON", "xml": "XML", "github": "GitHub", "gitlab": "GitLab", "ci/cd": "CI/CD", "openapi": "OpenAPI", "problem-solving": "Problem solving", "java": "Java", "c#": "C#", "c++": "C++", "javascript": "JavaScript",
         "typescript": "TypeScript", "swift": "Swift", "kotlin": "Kotlin", "ruby": "Ruby", "php": "PHP",
         "go": "Go", "rust": "Rust", "r": "R", "scala": "Scala", "perl": "Perl", "sql": "SQL",
         "nosql": "NoSQL", "bash": "Bash", "powershell": "PowerShell", "vhdl": "VHDL", "matlab": "MATLAB",
@@ -40,10 +41,11 @@ document.addEventListener("DOMContentLoaded", () => {
         "linux": "Linux", "agile": "Agile", "scrum": "Scrum", "jira": "Jira", "tableau": "Tableau",
     };
     const display = (skill) => DISPLAY[skill] || skill.replace(/(^|[\s-])\p{Ll}/gu, (m) => m.toUpperCase());
+    const NOTE = status.textContent;
 
     /* ── Status and states ── */
     function setStatus(text, isError) {
-        status.textContent = text;
+        status.textContent = text || NOTE;
         status.classList.toggle("is-error", Boolean(isError));
     }
     function show(state) {
@@ -61,11 +63,8 @@ document.addEventListener("DOMContentLoaded", () => {
         dropText.innerHTML = "";
         if (file) {
             dropText.append(file.name);
-            const small = document.createElement("small");
-            small.textContent = "Choose a different file";
-            dropText.append(small);
         } else {
-            dropText.textContent = "Choose a PDF or Word file, or drop it here";
+            dropText.textContent = "Choose a resume, or drop it here";
         }
     }
     resumeField.addEventListener("change", () => {
@@ -91,30 +90,61 @@ document.addEventListener("DOMContentLoaded", () => {
         describeFile();
         setStatus("");
     });
-    jobDescriptionField.addEventListener("input", () => setStatus(""));
+    // Marks belong to the posting that was compared; editing it clears them.
+    jobDescriptionField.addEventListener("input", () => {
+        mirror.textContent = "";
+        setStatus("");
+    });
+    jobDescriptionField.addEventListener("scroll", () => {
+        mirror.scrollTop = jobDescriptionField.scrollTop;
+    });
 
     /* ── Rendering the analysis ── */
-    function chips(listId, matched, missing) {
-        const ul = document.getElementById(listId);
-        ul.innerHTML = "";
-        const add = (skill, kind) => {
-            const li = document.createElement("li");
-            li.className = "chip " + kind;
-            li.textContent = display(skill);
-            const sr = document.createElement("span");
-            sr.className = "visually-hidden";
-            sr.textContent = kind === "matched" ? " (in the resume)" : " (missing)";
-            li.append(sr);
-            ul.append(li);
-        };
-        [...matched].sort().forEach((s) => add(s, "matched"));
-        [...missing].sort().forEach((s) => add(s, "missing"));
-        if (!matched.length && !missing.length) {
-            const li = document.createElement("li");
-            li.className = "chip none";
-            li.textContent = "None in the posting";
-            ul.append(li);
-        }
+    function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined) node.textContent = text;
+        return node;
+    }
+    function markPosting(pieces, found) {
+        mirror.textContent = "";
+        pieces.forEach((piece) => {
+            if (!piece.skill) return mirror.append(piece.text);
+            const mark = el("mark", found.has(piece.skill) ? "found" : "missing", piece.text);
+            mark.dataset.skill = piece.skill;
+            mirror.append(mark);
+        });
+        mirror.append("\u200b"); // a trailing newline needs something after it to take up a line
+        mirror.scrollTop = jobDescriptionField.scrollTop;
+    }
+    // Pointing at a skill shows it in the posting and in the bar.
+    function pointAt(skill) {
+        document.querySelectorAll("[data-skill]").forEach((n) => n.classList.toggle("is-on", skill !== null && n.dataset.skill === skill));
+    }
+    function renderSkills(skills) {
+        const shares = document.getElementById("score-bar");
+        const list = document.getElementById("skills");
+        shares.textContent = list.textContent = "";
+        const inOrder = [...skills.filter((s) => s.evidence !== null), ...skills.filter((s) => s.evidence === null)];
+        inOrder.forEach((s) => {
+            const kind = s.evidence !== null ? "found" : "missing";
+            const share = el("span", kind);
+            share.style.flexGrow = String(s.weight);
+            share.dataset.skill = s.skill;
+            shares.append(share);
+            const li = el("li");
+            li.dataset.skill = s.skill;
+            const name = el("p", "skill-name");
+            name.append(el("mark", kind, display(s.skill)));
+            if (s.times > 1) name.append(el("span", "times", "named " + (s.times === 2 ? "twice" : s.times + " times")));
+            li.append(name, el("p", "evidence", s.evidence !== null ? "“" + s.evidence.replace(/^[•▪●*-]\s*/, "") + "”" : "Not in the resume"));
+            li.addEventListener("pointerenter", () => pointAt(s.skill));
+            li.addEventListener("pointerleave", () => pointAt(null));
+            list.append(li);
+        });
+        const found = skills.filter((s) => s.evidence !== null).length;
+        shares.setAttribute("aria-label", found + " of " + skills.length + " skills found");
+        if (!skills.length) list.append(el("li", "", "The posting doesn't name any skill on the list."));
     }
 
     // The server sends one flat list, with an empty string after each skill's questions.
@@ -166,14 +196,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function render(result) {
         const a = result.analysis;
-        const score = a.relevance_score;
+        const score = Math.round(a.relevance_score);
         document.getElementById("relevance-score").textContent = `${score}%`;
-        document.getElementById("score-fill").style.setProperty("--p", String(score / 100));
-        const bar = document.getElementById("score-bar");
-        bar.setAttribute("aria-valuenow", String(score));
-        bar.setAttribute("aria-valuetext", `${score}%`);
-        chips("technical-chips", a.matched_technical, a.gap_analysis.missing_technical);
-        chips("soft-chips", a.matched_soft, a.gap_analysis.missing_soft);
+        markPosting(a.posting, new Set(a.skills.filter((k) => k.evidence !== null).map((k) => k.skill)));
+        renderSkills(a.skills);
         renderQuestions(result.questions);
         show("analysis");
         analysis.classList.remove("is-new");
@@ -207,12 +233,12 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         const formData = new FormData();
-        formData.append("job_description", jobDescription);
+        formData.append("job_description", jobDescriptionField.value);
         formData.append("resume", resumeFile);
 
         setStatus("");
         analyzeBtn.disabled = true;
-        analyzeBtn.textContent = "Analyzing…";
+        analyzeBtn.textContent = "Comparing…";
         show("busy");
         try {
             const response = await fetch("/upload", { method: "POST", body: formData });
@@ -228,7 +254,7 @@ document.addEventListener("DOMContentLoaded", () => {
             setStatus("Couldn’t reach the analyzer. Is the server running (python app.py)?", true);
         } finally {
             analyzeBtn.disabled = false;
-            analyzeBtn.textContent = "Analyze";
+            analyzeBtn.textContent = "Compare";
         }
     });
 });

@@ -1,11 +1,9 @@
 # **Resume Analyzer**
 
-> **Redesign, October 2026** (branch `redesign-2026`): a new web front end. A labelled drop zone for
-> the resume, messages in the page instead of pop-ups, a busy state while it reads the file, the score
-> shown large with its explanation, the posting's skills as chips (in the resume, or missing) with their
-> usual names (AWS, REST, JavaScript), and interview questions grouped by skill. Light and dark modes and
-> keyboard and screen-reader fixes. The analysis and scoring in `backend/` are unchanged.
-
+> **December 2026** (branch `portfolio-2026`): skills written with spaces or punctuation (Power BI, C++,
+> scikit-learn, problem-solving) now match, and everyday words (go, rest, express) only count when they are
+> written as names. The new page marks every skill in the posting, shows how much each one weighs, and quotes the
+> line of the resume that shows it.
 
 ## **Overview**
 The Resume Analyzer is a Python-based application designed to analyze resumes against job descriptions. It provides insights such as matched skills, relevance scores, and potential interview questions. The application is built using `Tkinter` for the graphical user interface (GUI) and integrates advanced text processing for keyword extraction, graphical reports, and interview preparation.
@@ -32,10 +30,9 @@ The Resume Analyzer is a Python-based application designed to analyze resumes ag
 
 ### **Prerequisites**
 1. Install Python (version 3.8 or higher).
-2. Install the required Python libraries and spaCy's English model:
+2. Install the required Python libraries:
 ```
 pip install -r requirements.txt
-python -m spacy download en_core_web_sm
 ```
 3. Run the Flask server:
 ```
@@ -100,7 +97,9 @@ that asks for Python twice and SQL once gives a resume with Python but no SQL a 
 
 3. **Static Keyword Matching**:
    - The application uses static keyword lists and does not handle synonyms or alternative phrases dynamically.
-   - Text is split into single words before matching, so skills written with spaces or punctuation (such as Power BI, C++ or problem-solving) are not matched yet.
+   - A skill written another way ("Postgres" for PostgreSQL) is not matched.
+
+Typeface: Instrument Sans, SIL Open Font License 1.1.
 
 ## **Future Enhancements**
 - Add synonym matching using NLP techniques.

@@ -3,87 +3,56 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="color-scheme" content="light dark">
     <title>Resume Analyzer: how well does a resume fit the job?</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23fff'/%3E%3Cpath d='M2 4h12M2 12h7' stroke='%2324173f' stroke-width='2'/%3E%3Cpath d='M2 8h10' stroke='%23ffdc3d' stroke-width='4'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
     <a class="skip" href="#analyze">Skip to the analyzer</a>
-    <header class="bar">
-        <div class="bar-inner">
-            <span class="wordmark">Resume Analyzer</span>
-            <span class="bar-note">Skill by skill, against a job posting</span>
-        </div>
-    </header>
-
     <main id="analyze" class="page">
-        <section class="intro" aria-labelledby="title">
-            <h1 id="title">How well does a resume fit the job?</h1>
-            <p class="lede">Paste a job posting and add a resume. It scores the weighted share of the posting’s skills the resume mentions, then shows which it shares and which are missing.</p>
-        </section>
-
+        <header class="intro">
+            <h1>Does this resume fit the job?</h1>
+            <p>Every skill the posting names, and the line of the resume that shows it.</p>
+        </header>
         <div class="workspace">
             <form class="compose" id="upload-form" enctype="multipart/form-data" novalidate>
                 <label class="label" for="job-description">Job posting</label>
-                <textarea id="job-description" class="input" rows="9" placeholder="Paste the job description here"></textarea>
-
-                <span class="label" id="resume-label">Resume</span>
-                <label class="drop" id="drop" for="resume">
-                    <input type="file" id="resume" name="resume" accept=".pdf,.docx" aria-labelledby="resume-label" aria-describedby="drop-text">
-                    <span class="drop-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    </span>
-                    <span class="drop-text" id="drop-text">Choose a PDF or Word file, or drop it here</span>
-                </label>
-
-                <div class="actions">
-                    <button type="submit" class="btn primary" id="analyze-btn">Analyze</button>
-                    <p class="status" id="status" role="status"></p>
+                <div class="field">
+                    <div class="mirror" id="mirror" aria-hidden="true"></div>
+                    <textarea id="job-description" class="input" spellcheck="false" placeholder="Paste the job posting here"></textarea>
                 </div>
+                <div class="actions">
+                    <label class="drop" id="drop" for="resume">
+                        <input type="file" id="resume" name="resume" accept=".pdf,.docx" aria-label="Resume" aria-describedby="drop-text">
+                        <span id="drop-text">Choose a resume, or drop it here</span>
+                    </label>
+                    <button type="submit" class="btn" id="analyze-btn">Compare</button>
+                </div>
+                <p class="status" id="status" role="status">PDF or Word. It's read, not kept.</p>
             </form>
 
             <section class="result" id="results" aria-labelledby="results-title" tabindex="-1">
-                <h2 id="results-title" class="visually-hidden">Analysis results</h2>
+                <h2 id="results-title" class="visually-hidden">Result</h2>
                 <div class="empty" id="empty">
-                    <p class="empty-title">The result appears here.</p>
-                    <p class="empty-text">A relevance score from 0 to 100%, the posting’s skills the resume shares, and the ones it’s missing.</p>
+                    <p><mark class="found">Found in the resume</mark> or <mark class="missing">missing</mark>: each skill gets one or the other.</p>
                 </div>
-                <div class="busy" id="busy" hidden>
-                    <span class="spinner" aria-hidden="true"></span>
-                    <p>Reading the resume…</p>
-                </div>
+                <div class="empty" id="busy" hidden><p>Reading the resume…</p></div>
                 <div class="analysis" id="analysis-container" hidden aria-live="polite">
-                    <p class="score-kicker" id="score-label">Relevance</p>
-                    <p class="score"><span id="relevance-score">–</span></p>
-                    <div id="score-bar" class="meter" role="progressbar" aria-labelledby="score-label" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-                        <span id="score-fill" class="meter-fill"></span>
-                    </div>
-                    <p class="score-note">The share of the posting’s skills the resume mentions, weighted by how often the posting names each one.</p>
-
-                    <div class="skills">
-                        <div class="skill-group">
-                            <h3>Technical skills</h3>
-                            <ul class="chips" id="technical-chips"></ul>
-                        </div>
-                        <div class="skill-group">
-                            <h3>Soft skills</h3>
-                            <ul class="chips" id="soft-chips"></ul>
-                        </div>
-                        <p class="legend"><span class="chip-key matched" aria-hidden="true"></span> In the resume <span class="chip-key missing" aria-hidden="true"></span> Missing</p>
-                    </div>
+                    <p class="score"><span id="relevance-score">–</span> <span class="score-note" id="score-label">of what the posting asks for is in the resume</span></p>
+                    <div id="score-bar" class="shares" role="img"></div>
+                    <p class="shares-note">Each block is a skill. The more often the posting names it, the wider it is.</p>
+                    <ul class="skills" id="skills"></ul>
                 </div>
             </section>
         </div>
 
         <section class="questions" id="questions-section" aria-labelledby="questions-title" hidden>
-            <h2 id="questions-title">Questions to prepare</h2>
-            <p class="questions-note">Suggested from the posting’s skills. Open a skill to see its questions.</p>
+            <h2 id="questions-title">Questions to prepare for</h2>
             <div id="questions"></div>
         </section>
     </main>
-
     <footer class="foot">
-        <p>Matching is word by word against curated skill lists, so a skill written with spaces or punctuation may not be found.</p>
+        <p>It looks for names from a fixed list, so it misses a skill written another way ("Postgres" for PostgreSQL) and anything not on the list.</p>
     </footer>
     <script src="scripts.js"></script>
 </body>

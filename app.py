@@ -1,11 +1,8 @@
 from flask import Flask, request, jsonify, send_from_directory
-from backend.analyzer import *
+from backend.analyzer import analyze_resume, extract_keywords_pipeline, generate_interview_questions
 from backend.parser import extract_text
-import os
 
 app = Flask(__name__, static_folder="frontend", static_url_path="")
-UPLOAD_FOLDER = "uploads"
-os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
 @app.route("/")
 def index():
@@ -23,9 +20,9 @@ def upload_resume():
             return jsonify({"error": "Job description and resume are required."}), 400
 
         # Extract text from the uploaded resume
-        print(f"DEBUG: Extracting text from resume: {resume_file.filename}")
         resume_text = extract_text(resume_file.stream, resume_file.filename)
-        print(resume_text, "")
+        if not resume_text.strip():
+            return jsonify({"error": "No text could be read from that file. A scanned resume is a picture, so it needs text."}), 422
         # Perform analysis
         job_keywords = extract_keywords_pipeline(job_description)
         analysis = analyze_resume(resume_text, job_keywords)
@@ -51,4 +48,4 @@ def get_questions():
         return jsonify({"error": str(e)}), 500
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run()
